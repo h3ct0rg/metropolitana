@@ -92,6 +92,10 @@
               <i nz-icon nzType="filter" nzTheme="outline"></i>
               <span>Ventas Filtradas</span>
             </li>
+            <li nz-menu-item routerLink="paquetes/reporte-fecha-salida">
+              <i nz-icon nzType="calendar" nzTheme="outline"></i>
+              <span>Reporte Fecha de Salida</span>
+            </li>
           </ul>
         </li>
 
@@ -128,6 +132,10 @@
           <i nz-icon nzType="book" nzTheme="outline"></i>
           <span>Reportes</span>
         </li>
+        <li *ngIf="isAdmin(['1'])" nz-menu-item routerLink="flujo-caja">
+          <i nz-icon nzType="wallet" nzTheme="outline"></i>
+          <span>Flujo de Caja</span>
+        </li>
 
         <li *ngIf="isAdmin(['1','2','3','4','5'])" nz-submenu nzClose>
           <span title>
@@ -139,10 +147,22 @@
               <i nz-icon nzType="shop" nzTheme="outline"></i>
               <span>Sucursales</span>
             </li>
+            <li *ngIf="isAdmin(['1'])" nz-menu-item routerLink="forma-pago">
+              <i nz-icon nzType="credit-card" nzTheme="outline"></i>
+              <span>Formas de Pago</span>
+            </li>
+            <li *ngIf="isAdmin(['1'])" nz-menu-item routerLink="cuenta-bancaria">
+              <i nz-icon nzType="bank" nzTheme="outline"></i>
+              <span>Cuentas Bancarias</span>
+            </li>
+            <li *ngIf="isAdmin(['1'])" nz-menu-item routerLink="tipo-cambio">
+              <i nz-icon nzType="dollar" nzTheme="outline"></i>
+              <span>Tipo de Cambio</span>
+            </li>
             <li *ngIf="isAdmin(['1','2'])" nz-submenu nzClose>
               <span title>
                 <i nz-icon nzType="global" nzTheme="outline"></i>
-                <span>Travelace</span>
+                <span>Universal Assistance</span>
               </span>
               <ul>
                 <li nz-menu-item routerLink="clients">
@@ -238,11 +258,16 @@
           <img src="assets/img/logo1.png" class="header-logo" alt="Logo" />
         </div>
         <div class="header-right">
+          <div class="header-tipo-cambio" *ngIf="tipoCambioActual" title="Tipo de cambio vigente">
+            <i nz-icon nzType="swap" class="tipo-cambio-icon"></i>
+            <span class="tipo-cambio-label">1 US$ =</span>
+            <span class="tipo-cambio-value">{{ tipoCambioActual | number:'1.2-2' }} Bs</span>
+          </div>
           <div class="header-user" routerLink="usuarios/edit-usuario/{{userId}}" *ngIf="userId">
             <nz-avatar nzSize="small" nzIcon="user"></nz-avatar>
             <span class="header-user-name">{{nombreUsuario}}</span>
           </div>
-          <span class="header-version">v2.0.2 - 7/12/2026</span>
+          <span class="header-version">v2.1.0 - 27/9/2026</span>
         </div>
       </div>
     </nz-header>

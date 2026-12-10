@@ -11,6 +11,9 @@ import { SucursalService } from '../../../services/sucursal.services';
 import { CargaOrdenPagoService } from '../../../services/carga/carga-orden-pago.services';
 import { Logs } from '../../../../../shared/model/Logs';
 import { LogsService } from '../../../services/Logs/logs.services';
+import { FormaPagoService } from '../../../services/forma-pago.services';
+import { FormaPago } from '../../../../../shared/model/forma-pago';
+import { TipoCambioService } from '../../../services/tipo-cambio.services';
 
 @Component({
   selector: 'app-carga-reporte-ventas',
@@ -36,13 +39,9 @@ export class CargaReporteVentasComponent implements OnInit {
   logs: Logs;
   token: any;
 
-  public optionsMetodoPago = [
-    { id: "1", name: "Efectivo" },
-    { id: "2", name: "Tarjeta Credito/Debito" },
-    { id: "3", name: "Cheque" },
-    { id: "4", name: "Cuenta de Banco" },
-    { id: "5", name: "LINKSER" }
-  ];
+  public optionsMetodoPago: FormaPago[] = [];
+  public tasaManualRespaldo: number = null;
+  public faltanTasasLegacy: boolean = false;
 
   public listClients: any[];
   public listCounter: any[];
@@ -56,7 +55,9 @@ export class CargaReporteVentasComponent implements OnInit {
     private counterService: CounterService,
     private storage: StorageService,
     private sucursalesService: SucursalService,
-    private logService: LogsService
+    private logService: LogsService,
+    private formaPagoService: FormaPagoService,
+    private tipoCambioService: TipoCambioService
   ) {
     this.isSpinning = true;
     this.listRestas.push(0);
@@ -67,10 +68,22 @@ export class CargaReporteVentasComponent implements OnInit {
     this.listRestas.push(0);
     this.listRestas.push(0);
     this.listReportExtra = [];
+
+    this.tipoCambioService.getActual().subscribe(result => {
+      this.tasaManualRespaldo = result.valor;
+    });
+
+    const hoy = new Date();
+    const inicioMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
     this.form = new FormGroup({
-      fechaStardDate: new FormControl(null, [Validators.required]),
-      fechaEndDate: new FormControl(null, [Validators.required]),
-      sucursal: new FormControl(null, [Validators.required])
+      fechaStardDate: new FormControl(inicioMes, [Validators.required]),
+      fechaEndDate: new FormControl(hoy, [Validators.required]),
+      sucursal: new FormControl(null, [Validators.required]),
+      monedaReporte: new FormControl(1)
+    });
+
+    this.formaPagoService.getFormaPagoList().subscribe(result => {
+      this.optionsMetodoPago = result;
     });
 
     clientService.getClientCargaList().subscribe(result => {
@@ -99,6 +112,13 @@ export class CargaReporteVentasComponent implements OnInit {
     }
   }
 
+  get rangoFechasInvalido(): boolean {
+    const inicio = this.form.get('fechaStardDate').value;
+    const fin = this.form.get('fechaEndDate').value;
+    if (!inicio || !fin) { return false; }
+    return new Date(fin) < new Date(inicio);
+  }
+
   groupByLocal(list, keyGetter) {
     const map = new Map();
     list.forEach((item) => {
@@ -114,12 +134,16 @@ export class CargaReporteVentasComponent implements OnInit {
   }
 
   generateNote() {
+    if (this.rangoFechasInvalido) {
+      return;
+    }
 
     this.totalTotal = 0;
     this.totalCounter = 0;
     this.totalArgentina = 0;
     this.totalNeto = 0;
     this.totalAgencia = 0;
+    this.faltanTasasLegacy = false;
     const fechaStart = this.form.get("fechaStardDate").value;
     const fechaEnd = this.form.get("fechaEndDate").value;
 
@@ -128,7 +152,7 @@ export class CargaReporteVentasComponent implements OnInit {
     this.fechaIni = this.getTime(fechaStart);
     this.fechaF = this.getTime(fechaEnd);
     this.ordenPagoService.getReportOrdenPagoByDateDetailByCity(fechaStart, fechaEnd, this.form.get("sucursal").value).subscribe(result => {
-
+      result = this.convertirFilasAMoneda(result, ['montoNeto', 'totalArgentina', 'totalCounter', 'totalAgencia']);
       const rrGroup = this.groupByLocal(result, result => result.codOperador);
       this.listOperadoresSelect = [[]];
       let totalArgentinaTempo = 0;
@@ -149,7 +173,8 @@ export class CargaReporteVentasComponent implements OnInit {
               totalArgentina: 0,
               totalFinal: 0,
               fechaPago: value.fechaPago,
-              formaPago: listOptions.find(element => element.id === value.formaPago.toString()).name
+              formaPago: (listOptions.find(element => element.id.toString() === value.formaPago.toString()) || { nombre: '' }).nombre,
+              tipoCambioValor: value.tipoCambioValor
             };
             resultSum.push(res[value.codUnicoNota])
           }
@@ -204,21 +229,22 @@ export class CargaReporteVentasComponent implements OnInit {
       this.listReport = result;
 
       this.ordenPagoService.getReportOrdenPagoByDateTotalesRest(this.form.get("sucursal").value, fechaStart, fechaEnd).subscribe(res => {
-        this.listRestas = res;
+        const tasa = this.form.get('monedaReporte').value === 2 ? (this.tasaManualRespaldo || 1) : 1;
+        this.listRestas = res.map(v => v * tasa);
       })
 
     });
 
     this.ordenPagoService.getReportOrdenPagoByDateDetailPpf(this.form.get("sucursal").value, fechaStart, fechaEnd).subscribe(dataR => {
-      this.listReportExtra = dataR;
+      this.listReportExtra = this.convertirFilasAMoneda(dataR, ['montoNeto', 'totalArgentina', 'totalCounter', 'totalAgencia']);
     });
 
     this.ordenPagoService.getReportOrdenPagoByDateDetailAnulacion(this.form.get("sucursal").value, fechaStart, fechaEnd).subscribe(res => {
-      this.listReportAnulacion = res;
+      this.listReportAnulacion = this.convertirFilasAMoneda(res, ['montoNeto', 'totalArgentina', 'totalCounter', 'totalAgencia', 'totalMetro']);
     });
 
     this.ordenPagoService.getReportOrdenPagoByDateDetailRemision(this.form.get("sucursal").value, fechaStart, fechaEnd).subscribe(dataR => {
-      this.listReportRemision = dataR;
+      this.listReportRemision = this.convertirFilasAMoneda(dataR, ['montoNeto', 'totalArgentina', 'totalCounter', 'totalAgencia', 'totalMetro']);
     });
 
     this.isSpinning = false;
@@ -231,6 +257,21 @@ export class CargaReporteVentasComponent implements OnInit {
   getActualSucursal() {
     this.token = this.storage.parse(IStorageKeys.Token);
     return this.token.sucursal;
+  }
+
+  convertirFilasAMoneda(filas: any[], campos: string[]): any[] {
+    if (this.form.get('monedaReporte').value !== 2) {
+      return filas;
+    }
+    if (filas.some(r => !r.tipoCambioValor)) {
+      this.faltanTasasLegacy = true;
+    }
+    return filas.map(r => {
+      const tasa = r.tipoCambioValor || this.tasaManualRespaldo || 1;
+      const convertida = { ...r };
+      campos.forEach(campo => { convertida[campo] = r[campo] * tasa; });
+      return convertida;
+    });
   }
 
   getSum(index: string, data: []): number {
@@ -267,16 +308,32 @@ export class CargaReporteVentasComponent implements OnInit {
     this.logService.saveLogItemCarga(this.logs).subscribe(sucess => { });
   }
 
-  generarPDF() {
+  private getLogoDataUrl(): Promise<string> {
+    return new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 300;
+        canvas.height = Math.round(300 * (img.height / img.width));
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
+      };
+      img.src = "../../../../assets/img/metropolitana-slogan.jpg";
+    });
+  }
+
+  async generarPDF() {
     const numneroHeader = this.getTimeForFile(new Date());
     const name = "reporte_venta_carga_" + numneroHeader + ".pdf";
     const doc2 = new jsPDF("landscape");
-    const tittle = "Reporte De Ventas Carga " + this.listSucursales[(this.form.get("sucursal").value) - 1]['nombre'];
+    const monedaTexto = this.form.get('monedaReporte').value === 2 ? '(en Bolivianos)' : '(en Dólares)';
+    const tittle = "Reporte De Ventas Carga " + this.listSucursales[(this.form.get("sucursal").value) - 1]['nombre'] + " " + monedaTexto;
 
-    const img = new Image();
-    img.src = "../../../../assets/img/metropolitana-slogan.jpg";
-    img.style.display = "block";
-    doc2.addImage(img, 'JPEG', 75, 10, 50, 23);
+    const logoDataUrl = await this.getLogoDataUrl();
+    doc2.addImage(logoDataUrl, 'JPEG', 75, 10, 50, 23);
 
     autoTable(doc2, {
       margin: { top: 40, bottom: 10 },
@@ -303,6 +360,7 @@ export class CargaReporteVentasComponent implements OnInit {
               internal['pasajero'],
               this.getTime(internal['fechaPago']),
               internal['formaPago'],
+              internal['tipoCambioValor'] ? internal['tipoCambioValor'].toFixed(2) : '-',
               internal['montoNeto'].toFixed(2),
               internal['totalAgencia'].toFixed(2),
               internal['totalCounter'].toFixed(2),
@@ -313,7 +371,7 @@ export class CargaReporteVentasComponent implements OnInit {
 
         tempRow.push(
           [
-            "", "", "", "", "", "Totales",
+            "", "", "", "", "", "Totales", "",
             this.getSum('montoNeto', item).toFixed(2),
             this.getSum('totalAgencia', item).toFixed(2),
             this.getSum('totalCounter', item).toFixed(2),
@@ -324,8 +382,8 @@ export class CargaReporteVentasComponent implements OnInit {
 
         autoTable(doc2, {
           head: [
-            [nameSection, '', '', '', '', '', '', '', '', '', ''],
-            ['Nro Debito', 'Nro Orden', 'Agencia', 'Pasajero', 'Fecha', 'Forma Pago', 'Precio', 'Com Agencia', 'Com Counter', 'Com Metro', 'Neto']],
+            [nameSection, '', '', '', '', '', '', '', '', '', '', ''],
+            ['Nro Debito', 'Nro Orden', 'Agencia', 'Pasajero', 'Fecha', 'Forma Pago', 'Tipo de Cambio', 'Precio', 'Com Agencia', 'Com Counter', 'Com Metro', 'Neto']],
           body: tempRow,
           theme: 'grid'
         });
@@ -346,6 +404,7 @@ export class CargaReporteVentasComponent implements OnInit {
             internal['pasajero'],
             internal['servicios'],
             this.getTime(internal['fechaPago']),
+            internal['tipoCambioValor'] ? internal['tipoCambioValor'].toFixed(2) : '-',
             internal['montoNeto'].toFixed(2),
             internal['totalAgencia'].toFixed(2),
             internal['totalCounter'].toFixed(2),
@@ -356,8 +415,8 @@ export class CargaReporteVentasComponent implements OnInit {
 
       autoTable(doc2, {
         head: [
-          [nameSection, '', '', '', '', '', '', '', ''],
-          ['Nro Debito', 'Nro Orden', 'Agencia', 'Fecha', 'Precio', 'Com Agencia', 'Com Counter', 'Com Metro', 'Neto']],
+          [nameSection, '', '', '', '', '', '', '', '', ''],
+          ['Nro Debito', 'Nro Orden', 'Agencia', 'Fecha', 'Tipo de Cambio', 'Precio', 'Com Agencia', 'Com Counter', 'Com Metro', 'Neto']],
         body: tempRow,
         theme: 'grid'
       });
@@ -377,6 +436,7 @@ export class CargaReporteVentasComponent implements OnInit {
             internal['nombreAgencia'],
             internal['pasajero'],
             internal['servicios'],
+            internal['tipoCambioValor'] ? internal['tipoCambioValor'].toFixed(2) : '-',
             internal['montoNeto'].toFixed(2),
             internal['totalAgencia'].toFixed(2),
             internal['totalCounter'].toFixed(2),
@@ -387,8 +447,8 @@ export class CargaReporteVentasComponent implements OnInit {
 
       autoTable(doc2, {
         head: [
-          [nameSection, '', '', '', '', '', '', '', ''],
-          ['Nro Debito', 'Agencia', 'Pasajero', 'Servicio', 'Precio', 'Com Agencia', 'Com Counter', 'Com Metro', 'Neto']],
+          [nameSection, '', '', '', '', '', '', '', '', ''],
+          ['Nro Debito', 'Agencia', 'Pasajero', 'Servicio', 'Tipo de Cambio', 'Precio', 'Com Agencia', 'Com Counter', 'Com Metro', 'Neto']],
         body: tempRow,
         theme: 'grid'
       });
@@ -408,6 +468,7 @@ export class CargaReporteVentasComponent implements OnInit {
             internal['nombreAgencia'],
             internal['pasajero'],
             internal['servicios'],
+            internal['tipoCambioValor'] ? internal['tipoCambioValor'].toFixed(2) : '-',
             internal['montoNeto'].toFixed(2),
             internal['totalAgencia'].toFixed(2),
             internal['totalCounter'].toFixed(2),
@@ -418,8 +479,8 @@ export class CargaReporteVentasComponent implements OnInit {
 
       autoTable(doc2, {
         head: [
-          [nameSection, '', '', '', '', '', '', '', ''],
-          ['Nro Debito', 'Agencia', 'Pasajero', 'Servicio', 'Precio', 'Com Agencia', 'Com Counter', 'Com Metro', 'Neto']],
+          [nameSection, '', '', '', '', '', '', '', '', ''],
+          ['Nro Debito', 'Agencia', 'Pasajero', 'Servicio', 'Tipo de Cambio', 'Precio', 'Com Agencia', 'Com Counter', 'Com Metro', 'Neto']],
         body: tempRow,
         theme: 'grid'
       });

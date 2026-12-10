@@ -1,98 +1,209 @@
-<form nz-form [formGroup]="form">
-  <div nz-row>
-    <div nz-col nzSpan="5" nzOffset="1">
-      <nz-form-item>
-        <nz-form-label nzRequired>Fecha de Registro: </nz-form-label>
-        <nz-form-control>
-          <nz-date-picker ngModelChange="onChange()" formControlName="fechaRegistro" nzPlaceHolder="Fecha Registro" (ngModelChange)="updateDatePayment()"></nz-date-picker>
-        </nz-form-control>
-      </nz-form-item>
-    </div>
-    <div nz-col nzSpan="5" nzOffset="1">
-      <nz-form-item>
-        <nz-form-label nzFor="Servicio">Numero Orden de Pago</nz-form-label>
-        <nz-form-control>
-          <input nz-input [disabled]="true" name="Servicio" type="text" formControlName="numeroOrdenPago">
-        </nz-form-control>
-      </nz-form-item>
-    </div>
-
-    <div nz-col nzSpan="5" nzOffset="1">
-      <nz-form-item>
-        <nz-form-label nzFor="Servicio">Monto a Pagar $</nz-form-label>
-        <nz-form-control>
-          <input nz-input [disabled]="true" name="Servicio" type="text" formControlName="montoDolares">
-        </nz-form-control>
-      </nz-form-item>
-    </div>
-    <div nz-col nzSpan="5" nzOffset="1">
-      <nz-form-item>
-        <nz-form-label nzFor="Servicio">Monto a Pagar Bs</nz-form-label>
-        <nz-form-control>
-          <input nz-input name="Servicio" [disabled]="true" type="text" formControlName="montoBs">
-        </nz-form-control>
-      </nz-form-item>
-    </div>
+<div class="page-header">
+  <h2>Registrar Pago de Orden</h2>
+  <div class="total-badge" *ngIf="itemsSeleccionados.length > 0">
+    <span class="total-label">Total a Pagar</span>
+    <span class="total-value">
+      {{ hayMonedasMezcladas ? '—' : (monedaSeleccionada === 2 ? 'Bs.' : '$us') }}
+      {{ totalPagar | number:'1.2-2' }}
+    </span>
   </div>
-  <div nz-row>
-    <nz-table #basicTable [nzData]="listOfData">
+</div>
+
+<div class="glass-card">
+  <h4>Notas de Débito Pendientes</h4>
+  <div class="table-scroll">
+    <nz-table #basicTable [nzData]="listOfData" [nzShowPagination]="false">
       <thead>
         <tr>
-          <th>N° Nota de Debito</th>
+          <th>N° ND</th>
           <th>Cliente</th>
-          <th>Saldo</th>
-          <th [nzChecked]="check" [nzIndeterminate]="indeterminate" (nzCheckedChange)="onAllChecked($event)"></th>
-
+          <th>Moneda</th>
+          <th>Tipo de Cambio</th>
+          <th>Saldo $us</th>
+          <th>Saldo Bs</th>
+          <th></th>
         </tr>
       </thead>
       <tbody>
         <tr *ngFor="let data of basicTable.data">
-          <td>{{ data.idNota }}</td>
+          <td><strong>{{ data.idNota }}</strong></td>
           <td>{{ data.nombreCliente }}</td>
-          <td>{{ data.saldoDeudor.toFixed(2) }}</td>
-
           <td>
-            <label nz-checkbox (nzCheckedChange)="this.check(data.idOrden,data.saldoDeudor, data.numeroOrdenPago)">Pagar</label>
+            <nz-tag [nzColor]="data.monedaNota === 2 ? 'gold' : 'blue'">
+              {{ data.monedaNota === 2 ? 'Bolivianos' : 'Dólares' }}
+            </nz-tag>
           </td>
-
+          <td>{{ data.tipoCambioValor ? (data.tipoCambioValor | number:'1.2-2') : '-' }}</td>
+          <td>{{ data.saldoDeudor.toFixed(2) }}</td>
+          <td>{{ data.tipoCambioValor ? (data.saldoDeudor * data.tipoCambioValor).toFixed(2) : '-' }}</td>
+          <td>
+            <label nz-checkbox (nzCheckedChange)="this.check(data.idOrden,data.saldoDeudor, data.numeroOrdenPago, data.monedaNota, data.tipoCambioValor)">Pagar</label>
+            <button nz-button nzSize="small" class="btn-adelanto" [disabled]="!puedeAdelantar(data)" (click)="abrirAdelanto(data)">Adelanto</button>
+          </td>
         </tr>
       </tbody>
     </nz-table>
   </div>
 
-  <div nz-row>
-    <nz-form-item>
-      <nz-form-label nzRequired>Metodo de Pago</nz-form-label>
-      <nz-select nzRequired nzShowSearch nzAllowClear nzPlaceHolder="Elige un Metodo" formControlName="metodoDePago">
-        <nz-option *ngFor="let option of optionsMetodoPago" nzValue="{{option.id}}" nzLabel="{{option.name}}"></nz-option>
-      </nz-select>
-    </nz-form-item>
+  <div class="mixed-currency-banner" *ngIf="hayMonedasMezcladas">
+    <i nz-icon nzType="warning" nzTheme="fill"></i>
+    Hay notas seleccionadas en <strong>Dólares</strong> y en <strong>Bolivianos</strong> a la vez. Desmarca alguna hasta dejar una sola moneda para poder continuar.
   </div>
-  <div nz-row>
-    <nz-form-item *ngIf="mostrarData">
-      <nz-form-label nzFor="Servicio">{{tituloFormaPago}}</nz-form-label>
+
+  <form nz-form [formGroup]="form">
+    <h4>Datos del Pago</h4>
+    <div nz-row [nzGutter]="24">
+      <div nz-col [nzXs]="24" [nzMd]="8">
+        <nz-form-item>
+          <nz-form-label nzRequired>Fecha de Registro</nz-form-label>
+          <nz-form-control>
+            <nz-date-picker style="width:100%" formControlName="fechaRegistro" nzPlaceHolder="Fecha Registro" (ngModelChange)="updateDatePayment()"></nz-date-picker>
+          </nz-form-control>
+        </nz-form-item>
+      </div>
+      <div nz-col [nzXs]="24" [nzMd]="8">
+        <nz-form-item>
+          <nz-form-label>Monto a Pagar $</nz-form-label>
+          <nz-form-control>
+            <input nz-input [disabled]="true" type="text" formControlName="montoDolares">
+          </nz-form-control>
+        </nz-form-item>
+      </div>
+      <div nz-col [nzXs]="24" [nzMd]="8">
+        <nz-form-item>
+          <nz-form-label>Monto a Pagar Bs</nz-form-label>
+          <nz-form-control>
+            <input nz-input [disabled]="true" type="text" formControlName="montoBs">
+          </nz-form-control>
+        </nz-form-item>
+      </div>
+    </div>
+
+    <div nz-row [nzGutter]="24">
+      <div nz-col [nzXs]="24" [nzMd]="12">
+        <nz-form-item>
+          <nz-form-label nzRequired>Método de Pago</nz-form-label>
+          <nz-form-control>
+            <nz-select nzRequired nzShowSearch nzAllowClear nzPlaceHolder="Elige un Método" formControlName="metodoDePago">
+              <nz-option *ngFor="let option of optionsMetodoPago" nzValue="{{option.id}}" nzLabel="{{option.nombre}}"></nz-option>
+            </nz-select>
+          </nz-form-control>
+        </nz-form-item>
+      </div>
+      <div nz-col [nzXs]="24" [nzMd]="12" *ngIf="mostrarData">
+        <nz-form-item>
+          <nz-form-label>{{tituloFormaPago}}</nz-form-label>
+          <nz-form-control>
+            <input nz-input type="text" formControlName="textMetodoPago">
+          </nz-form-control>
+        </nz-form-item>
+      </div>
+      <div nz-col [nzXs]="24" [nzMd]="12" *ngIf="mostrarCuentas">
+        <nz-form-item>
+          <nz-form-label>Cuenta Bancaria</nz-form-label>
+          <nz-form-control>
+            <nz-select nzShowSearch nzAllowClear nzPlaceHolder="Elige una Cuenta" formControlName="cuentaBancaria">
+              <nz-option *ngFor="let option of cuentas" nzValue="{{option.id}}" nzLabel="{{option.nombre}}"></nz-option>
+            </nz-select>
+          </nz-form-control>
+        </nz-form-item>
+      </div>
+    </div>
+  </form>
+
+  <div class="actions-bar">
+    <button nz-button nzType="primary" [disabled]="!form.valid || hayMonedasMezcladas" (click)="saveNotaVenta()">Guardar Pago</button>
+  </div>
+  <div class="mixed-currency-msg" *ngIf="hayMonedasMezcladas">
+    No se pueden mezclar tipos de monedas al hacer el pago, ya que estamos en esta vista.
+  </div>
+</div>
+
+<nz-modal [(nzVisible)]="isVisible" nzWidth="900" nzTitle="" (nzOnCancel)="handleCancel()" (nzOnOk)="handleOk()">
+  <orden-pago-nota #listPays></orden-pago-nota>
+</nz-modal>
+
+<nz-modal [(nzVisible)]="isAdelantoVisible" nzTitle="Registrar Adelanto" (nzOnCancel)="cancelarAdelanto()" (nzOnOk)="confirmarAdelanto()" [nzOkDisabled]="!adelantoForm.valid">
+  <form nz-form [formGroup]="adelantoForm" *ngIf="filaAdelanto">
+    <div class="info-row">
+      <span class="info-label">ND</span>
+      <span class="info-value">{{ filaAdelanto.idNota }} - {{ filaAdelanto.nombreCliente }}</span>
+    </div>
+    <div class="info-row">
+      <span class="info-label">Moneda</span>
+      <span class="info-value">{{ filaAdelanto.monedaNota === 2 ? 'Bolivianos (BS)' : 'Dólares (USD)' }}</span>
+    </div>
+    <div class="info-row">
+      <span class="info-label">Saldo Pendiente Actual</span>
+      <span class="info-value">{{ filaAdelanto.monedaNota === 2 ? 'Bs.' : '$us' }} {{ saldoPendienteNativo | number:'1.2-2' }}</span>
+    </div>
+    <div class="info-row">
+      <span class="info-label">Fecha Límite para Pagar el Total</span>
+      <span class="info-value">{{ filaAdelanto.fechaVencimiento ? (filaAdelanto.fechaVencimiento | date:'dd/MM/yyyy') : '-' }}</span>
+    </div>
+    <nz-form-item>
+      <nz-form-label nzRequired>Monto del Adelanto ({{ filaAdelanto.monedaNota === 2 ? 'Bs.' : '$us' }})</nz-form-label>
       <nz-form-control>
-        <input nz-input name="Servicio" type="text" formControlName="textMetodoPago">
+        <input nz-input type="number" step="0.01" formControlName="monto">
       </nz-form-control>
     </nz-form-item>
-  </div>
+    <nz-form-item>
+      <nz-form-label>Descripción</nz-form-label>
+      <nz-form-control>
+        <textarea nz-input formControlName="concepto" rows="2"></textarea>
+      </nz-form-control>
+    </nz-form-item>
+  </form>
+</nz-modal>
 
-  <div nz-row *ngIf="mostrarCuentas">
-    <nz-form-label>Cuentas Bancarias</nz-form-label>
-    <nz-select nzShowSearch nzAllowClear nzPlaceHolder="Elige una Cuenta" formControlName="cuentaBancaria">
-      <nz-option *ngFor="let option of cuentas" nzValue="{{option.id}}" nzLabel="{{option.name}}"></nz-option>
-    </nz-select>
-  </div>
-
+<div id="reciboAdelantoContainer" class="glass-card" style="position:absolute; left:-9999px; top:0; width:650px;" *ngIf="reciboAdelanto">
   <div nz-row>
-    <div nz-col nzSpan="24" nzOffset="9">
-      <button nz-button nzType="primary" [disabled]="!form.valid" (click)="saveNotaVenta()">Guardar Pago</button>
+    <div nz-col nzSpan="12">
+      <img src="../../../../assets/img/metropolitana-slogan.jpg" width="220" />
+    </div>
+    <div nz-col nzSpan="12" style="text-align:right">
+      <div class="total-badge">
+        <span class="total-label">Monto Recibido</span>
+        <span class="total-value">{{ reciboAdelanto.monedaSimbolo }} {{ reciboAdelanto.montoRecibido | number:'1.2-2' }}</span>
+      </div>
     </div>
   </div>
-
-  <nz-modal [(nzVisible)]="isVisible" nzWidth="900" nzTitle="" (nzOnCancel)="handleCancel()" (nzOnOk)="handleOk()">
-    <orden-pago-nota #listPays></orden-pago-nota>
-  </nz-modal>
-
-
-</form>
+  <div nz-row>
+    <div nz-col nzSpan="24" style="text-align:center">
+      <h2 style="margin:0">Recibo de Adelanto</h2>
+    </div>
+  </div>
+  <div class="info-row">
+    <span class="info-label">Cliente</span>
+    <span class="info-value">{{ reciboAdelanto.nombreCliente }}</span>
+  </div>
+  <div class="info-row">
+    <span class="info-label">N° ND</span>
+    <span class="info-value">{{ reciboAdelanto.idNota }}</span>
+  </div>
+  <div class="info-row">
+    <span class="info-label">Moneda</span>
+    <span class="info-value">{{ reciboAdelanto.monedaTexto }}</span>
+  </div>
+  <div class="info-row">
+    <span class="info-label">Descripción</span>
+    <span class="info-value">{{ reciboAdelanto.concepto }}</span>
+  </div>
+  <div class="info-row">
+    <span class="info-label">Monto Recibido</span>
+    <span class="info-value">{{ reciboAdelanto.monedaSimbolo }} {{ reciboAdelanto.montoRecibido | number:'1.2-2' }}</span>
+  </div>
+  <div class="info-row">
+    <span class="info-label">Monto Pendiente</span>
+    <span class="info-value">{{ reciboAdelanto.monedaSimbolo }} {{ reciboAdelanto.montoPendiente | number:'1.2-2' }}</span>
+  </div>
+  <div class="info-row">
+    <span class="info-label">Fecha de Pago</span>
+    <span class="info-value">{{ reciboAdelanto.fechaPago }}</span>
+  </div>
+  <div class="info-row">
+    <span class="info-label">Fecha Límite para Pagar el Total</span>
+    <span class="info-value">{{ reciboAdelanto.fechaLimite }}</span>
+  </div>
+  <div class="creator-line">Creado por: {{ reciboAdelanto.nombreCreador }}</div>
+</div>

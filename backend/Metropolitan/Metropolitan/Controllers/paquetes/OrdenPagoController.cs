@@ -103,6 +103,23 @@ namespace Metropolitan.Controllers.paquetes
             return notaDebito;
         }
 
+        [HttpGet("GetOrdenByIdNotaDebitoSucursal")]
+        public ActionResult<operacionPagoTravelace> GetOrdenByIdNotaDebitoSucursal(string idNota, string idsucursal)
+        {
+            operacionPagoTravelace notaDebito = new operacionPagoTravelace();
+            notaDebito = gestordb.getOrdenPagoByIdNotaIdSucursal(idNota, idsucursal);
+            string json = JsonConvert.SerializeObject(notaDebito);
+            return notaDebito;
+        }
+
+        [HttpPost("CreateAdelanto")]
+        public ActionResult<operacionPagoTravelace> CreateAdelanto([FromBody] OrdenPagoAdelanto adelanto)
+        {
+            adelanto.fechaPago = DateTime.Now;
+            gestordb.createAdelanto(adelanto);
+            return gestordb.getOrdenPago(adelanto.idOrdenPago);
+        }
+
         [HttpPost("CreateOrdenPago")]
         public ActionResult<operacionPagoTravelace> CreateOrdenPago(operacionPagoTravelace newOperador)
         {

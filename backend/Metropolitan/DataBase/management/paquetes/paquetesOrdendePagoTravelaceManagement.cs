@@ -41,6 +41,7 @@ namespace DataBase.management
                             ordenPago.pagado = reader.GetBoolean(11);
                             ordenPago.codProfile = reader.GetString(12);
                             ordenPago.idSucursal = reader.GetInt32(13);
+                            ordenPago.tipoCambioValor = GetNullableDoubleByName(reader, "tipoCambioValor");
                             try
                             {
                                 ordenPago.createBy = reader.GetInt32(14);
@@ -299,6 +300,7 @@ namespace DataBase.management
                             ordenPago.numeroNotaDebito = reader.GetInt32(10);
                             ordenPago.codProfile = reader.GetString(12);
                             ordenPago.idSucursal = reader.GetInt32(13);
+                            ordenPago.tipoCambioValor = GetNullableDoubleByName(reader, "tipoCambioValor");
                             try
                             {
                                 ordenPago.createBy = reader.GetInt32(14);
@@ -351,6 +353,106 @@ namespace DataBase.management
                             ordenPago.pagado = reader.GetBoolean(11);
                             ordenPago.codProfile = reader.GetString(12);
                             ordenPago.idSucursal = reader.GetInt32(13);
+                            ordenPago.tipoCambioValor = GetNullableDoubleByName(reader, "tipoCambioValor");
+                            try
+                            {
+                                ordenPago.createBy = reader.GetInt32(14);
+                                ordenPago.modify = reader.GetInt32(15);
+                                ordenPago.createDate = reader.GetDateTime(16);
+                                ordenPago.modifyDate = reader.GetDateTime(17);
+                            }
+                            catch { }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                base.sqlConnection.close();
+                throw new Exception(ex.Message);
+            }
+            base.sqlConnection.close();
+            return ordenPago;
+        }
+
+        // Registra un adelanto (pago parcial) contra una Orden de Pago pendiente.
+        // Resta de saldoDeudor pero nunca toca pagado -- eso solo cambia por el
+        // flujo normal de "Pagar" cuando se liquida el 100% restante.
+        public void createAdelanto(OrdenPagoAdelanto adelanto)
+        {
+            operacionPagoTravelace ordenActual = getOrdenPago(adelanto.idOrdenPago);
+            if (ordenActual.id == 0)
+            {
+                throw new Exception("La Orden de Pago no existe.");
+            }
+            if (adelanto.monto <= 0 || adelanto.monto > ordenActual.saldoDeudor)
+            {
+                throw new Exception("El monto del adelanto no puede ser mayor al saldo pendiente.");
+            }
+
+            base.sqlConnection.open();
+            try
+            {
+                using (SqlCommand command = new SqlCommand(@"Insert into paquetesOrdenPagoAdelanto
+                                        (idOrdenPago, idNotaDebito, monto, concepto, fechaPago, idSucursal, createBy, createDate)
+                                        values (@idOrdenPago, @idNotaDebito, @monto, @concepto, @fechaPago, @idSucursal, @createBy, @createDate)", sqlConnection._sqlConnect))
+                {
+                    command.Parameters.AddWithValue("@idOrdenPago", adelanto.idOrdenPago);
+                    command.Parameters.AddWithValue("@idNotaDebito", adelanto.idNotaDebito);
+                    command.Parameters.AddWithValue("@monto", adelanto.monto);
+                    command.Parameters.AddWithValue("@concepto", string.IsNullOrWhiteSpace(adelanto.concepto) ? (object)DBNull.Value : adelanto.concepto);
+                    command.Parameters.AddWithValue("@fechaPago", adelanto.fechaPago);
+                    command.Parameters.AddWithValue("@idSucursal", adelanto.idSucursal);
+                    command.Parameters.AddWithValue("@createBy", adelanto.createBy);
+                    command.Parameters.AddWithValue("@createDate", DateTime.Now);
+                    command.ExecuteNonQuery();
+                }
+
+                using (SqlCommand command = new SqlCommand("UPDATE paquetesOrdenPago SET saldoDeudor = saldoDeudor - @monto WHERE id = @id", sqlConnection._sqlConnect))
+                {
+                    command.Parameters.AddWithValue("@monto", adelanto.monto);
+                    command.Parameters.AddWithValue("@id", adelanto.idOrdenPago);
+                    command.ExecuteNonQuery();
+                }
+            }
+            catch (Exception ex)
+            {
+                base.sqlConnection.close();
+                throw new Exception(ex.Message);
+            }
+            base.sqlConnection.close();
+        }
+
+        public operacionPagoTravelace getOrdenPagoByIdNotaIdSucursal(string idNota, string idSucursal)
+        {
+            operacionPagoTravelace ordenPago = new operacionPagoTravelace();
+            base.sqlConnection.open();
+
+            string query = string.Format("select * from paquetesOrdenPago where idSucursal = '{0}' and idNotaDebito = '{1}'", idSucursal, idNota);
+            try
+            {
+                using (SqlCommand command = new SqlCommand(query, sqlConnection._sqlConnect))
+                {
+                    using (SqlDataReader reader = command.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            ordenPago = new operacionPagoTravelace();
+                            ordenPago.id = reader.GetInt32(0);
+                            ordenPago.fechaPago = reader.GetDateTime(1);
+                            ordenPago.montoAPagar = reader.GetDouble(2);
+                            ordenPago.monedaPago = reader.GetInt32(3);
+                            ordenPago.saldoDeudor = reader.GetDouble(4);
+                            ordenPago.numeroPago = reader.GetInt32(5);
+                            ordenPago.formaPago = reader.GetInt32(6);
+                            ordenPago.numeroTarjeta = reader.GetString(7);
+                            ordenPago.concepto = reader.GetString(8);
+                            ordenPago.anulado = reader.GetInt32(9);
+                            ordenPago.numeroNotaDebito = reader.GetInt32(10);
+                            ordenPago.pagado = reader.GetBoolean(11);
+                            ordenPago.codProfile = reader.GetString(12);
+                            ordenPago.idSucursal = reader.GetInt32(13);
+                            ordenPago.tipoCambioValor = GetNullableDoubleByName(reader, "tipoCambioValor");
                             try
                             {
                                 ordenPago.createBy = reader.GetInt32(14);
@@ -402,6 +504,7 @@ namespace DataBase.management
                             ordenPago.pagado = reader.GetBoolean(11);
                             ordenPago.codProfile = reader.GetString(12);
                             ordenPago.idSucursal = reader.GetInt32(13);
+                            ordenPago.tipoCambioValor = GetNullableDoubleByName(reader, "tipoCambioValor");
                             try
                             {
                                 ordenPago.createBy = reader.GetInt32(14);
@@ -430,30 +533,63 @@ namespace DataBase.management
             {
                 notaD.numeroPago = generateCodigoUnico(notaD.idSucursal);
             }
-            string query = string.Format(@"Insert into paquetesOrdenPago 
+
+            // formaPago=0 es el sentinel "aún no elegida" que se usa al crear la OP
+            // pendiente junto con la ND -- no validar contra el catálogo en ese caso.
+            if (notaD.formaPago > 0)
+            {
+                formaPagoManagement formaPagoGestor = new formaPagoManagement();
+                formaPago fp = formaPagoGestor.getFormaPago(notaD.formaPago);
+                if (fp == null || !fp.activo)
+                {
+                    throw new Exception("La forma de pago seleccionada no está disponible.");
+                }
+            }
+
+            string query = string.Format(@"Insert into paquetesOrdenPago
                                         (fechaPago,montoAPagar,monedaPago,saldoDeudor,numeroPago,
                                         formaPago,numeroTarjeta,concepto,anulado,idNotaDebito,pagado,codProfile,idSucursal,
-                                        createdBy,createDate)
+                                        createdBy,createDate,tipoCambioValor)
                                         values ('{0}','{1}','{2}','{3}','{4}',
                                                 '{5}','{6}','{7}','{8}','{9}',
-                                                '{10}','{11}','{12}','{13}','{14}')",
+                                                '{10}','{11}','{12}','{13}','{14}',{15})",
                                         notaD.fechaPago, notaD.montoAPagar, notaD.monedaPago, notaD.saldoDeudor, notaD.numeroPago,
                                         notaD.formaPago, notaD.numeroTarjeta, notaD.concepto, notaD.anulado, notaD.numeroNotaDebito, notaD.pagado, notaD.codProfile, notaD.idSucursal,
-                                        notaD.createBy, DateTime.Now);
+                                        notaD.createBy, DateTime.Now,
+                                        notaD.tipoCambioValor.HasValue ? notaD.tipoCambioValor.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "NULL");
             return base.insertUpdateExecute(query);
         }
 
         public int updateOrdenPagoTravelace(operacionPagoTravelace notaD)
         {
-            string query = string.Format(@"Update paquetesOrdenPago 
-                                        set 
+            operacionPagoTravelace actual = getOrdenPago(notaD.id);
+            if (actual != null && actual.pagado)
+            {
+                if (notaD.monedaPago != actual.monedaPago || notaD.tipoCambioValor != actual.tipoCambioValor || notaD.formaPago != actual.formaPago)
+                {
+                    throw new Exception("No se puede modificar la moneda, el tipo de cambio ni la forma de pago de una Orden de Pago ya pagada.");
+                }
+            }
+            else if (notaD.formaPago > 0)
+            {
+                formaPagoManagement formaPagoGestor = new formaPagoManagement();
+                formaPago fp = formaPagoGestor.getFormaPago(notaD.formaPago);
+                if (fp == null || !fp.activo)
+                {
+                    throw new Exception("La forma de pago seleccionada no está disponible.");
+                }
+            }
+
+            string query = string.Format(@"Update paquetesOrdenPago
+                                        set
                                         fechaPago='{0}',montoAPagar='{1}',monedaPago='{2}',saldoDeudor='{3}',
                                         formaPago='{4}',numeroTarjeta='{5}',concepto='{6}',anulado='{7}',pagado='{8}',codProfile='{9}',idSucursal='{10}',
-                                        modifyBy='{11}',modifyDate='{12}'
+                                        modifyBy='{11}',modifyDate='{12}',tipoCambioValor={14}
                                         where id={13}",
                                         notaD.fechaPago, notaD.montoAPagar, notaD.monedaPago, notaD.saldoDeudor,
                                         notaD.formaPago, notaD.numeroTarjeta, notaD.concepto, notaD.anulado, notaD.pagado, notaD.codProfile, notaD.idSucursal,
-                                        notaD.modify, DateTime.Now, notaD.id);
+                                        notaD.modify, DateTime.Now, notaD.id,
+                                        notaD.tipoCambioValor.HasValue ? notaD.tipoCambioValor.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "NULL");
             return insertUpdateExecute(query);
         }
         public int generateCodigoUnico(int idSucursal)
@@ -524,6 +660,11 @@ namespace DataBase.management
             return numeroDevuelto;
         }
 
+        // ordenMontoPagar = total original de la ND (previo a cualquier adelanto),
+        // siempre derivado de la ND misma -- a diferencia de saldoDeudor (el saldo
+        // vivo en la OP), no baja cuando se registra un adelanto. Sirve para que
+        // el recibo final de pago pueda mostrar el total real de la ND, aunque
+        // ya se haya abonado parte por adelanto.
         public List<listaOrdenDePagoTravelace> getListOrdenesPendientes(int sucursal = -1, string clientID = "-1")
         {
             listaOrdenDePagoTravelace listaOrdenPagos = new listaOrdenDePagoTravelace();
@@ -534,13 +675,13 @@ namespace DataBase.management
             {
                 if (sucursal == -1)
                 {
-                    query = string.Format(@"SELECT cl.id, nd.codigoUnicoNota, op.id, cl.nombre, nd.montoNeto, (nd.montoNeto-nd.totalAgencia)
+                    query = string.Format(@"SELECT cl.id, nd.codigoUnicoNota, op.id, cl.nombre, (nd.montoNeto - nd.totalAgencia), op.saldoDeudor, nd.monedaNota, nd.tipoCambioValor, nd.fechaVencimiento
                                             FROM paquetesOrdenPago as op, paquetesNotaDebito as nd, clientePaquetes as cl
                                             where nd.codigoUnicoNota = op.idNotaDebito  and nd.codCliente = cl.id and op.pagado='false' and cl.id = '{0}'", clientID);
                 }
                 else
                 {
-                    query = string.Format(@"SELECT cl.id, nd.codigoUnicoNota, op.id, cl.nombre, nd.montoNeto, (nd.montoNeto-nd.totalAgencia)
+                    query = string.Format(@"SELECT cl.id, nd.codigoUnicoNota, op.id, cl.nombre, (nd.montoNeto - nd.totalAgencia), op.saldoDeudor, nd.monedaNota, nd.tipoCambioValor, nd.fechaVencimiento
                                             FROM paquetesOrdenPago as op, paquetesNotaDebito as nd, clientePaquetes as cl
                                             where nd.codigoUnicoNota = op.idNotaDebito  and nd.codCliente = cl.id and op.pagado='false' and cl.id = '{0}' and nd.idSucursal = '{1}' and op.idSucursal='{1}'", clientID, sucursal);
                 }
@@ -549,13 +690,13 @@ namespace DataBase.management
             {
                 if (sucursal == -1)
                 {
-                    query = string.Format(@"SELECT cl.id, nd.codigoUnicoNota, op.id, cl.nombre, nd.montoNeto, (nd.montoNeto-nd.totalAgencia)
+                    query = string.Format(@"SELECT cl.id, nd.codigoUnicoNota, op.id, cl.nombre, (nd.montoNeto - nd.totalAgencia), op.saldoDeudor, nd.monedaNota, nd.tipoCambioValor, nd.fechaVencimiento
                                             FROM paquetesOrdenPago as op, paquetesNotaDebito as nd, clientePaquetes as cl
                                             where nd.codigoUnicoNota = op.idNotaDebito  and nd.codCliente = cl.id and op.pagado='false'");
                 }
                 else
                 {
-                    query = string.Format(@"SELECT cl.id, nd.codigoUnicoNota, op.id, cl.nombre, nd.montoNeto, (nd.montoNeto-nd.totalAgencia)
+                    query = string.Format(@"SELECT cl.id, nd.codigoUnicoNota, op.id, cl.nombre, (nd.montoNeto - nd.totalAgencia), op.saldoDeudor, nd.monedaNota, nd.tipoCambioValor, nd.fechaVencimiento
                                             FROM paquetesOrdenPago as op, paquetesNotaDebito as nd, clientePaquetes as cl
                                             where nd.codigoUnicoNota = op.idNotaDebito  and nd.codCliente = cl.id and op.pagado='false' and nd.idSucursal = '{0}' and op.idSucursal='{0}'", sucursal);
                 }
@@ -575,6 +716,9 @@ namespace DataBase.management
                             listaOrdenPagos.nombreCliente = reader.GetString(3);
                             listaOrdenPagos.ordenMontoPagar = reader.GetDouble(4);
                             listaOrdenPagos.saldoDeudor = reader.GetDouble(5);
+                            listaOrdenPagos.monedaNota = GetNullableInt32ByName(reader, "monedaNota");
+                            listaOrdenPagos.tipoCambioValor = GetNullableDoubleByName(reader, "tipoCambioValor");
+                            listaOrdenPagos.fechaVencimiento = GetDateTimeByName(reader, "fechaVencimiento");
                             listOrden.Add(listaOrdenPagos);
                         }
                     }
@@ -601,6 +745,9 @@ namespace DataBase.management
                     idNota = r.First().idNota,
                     idOrden = r.First().idOrden,
                     nombreCliente = r.First().nombreCliente,
+                    monedaNota = r.First().monedaNota,
+                    tipoCambioValor = r.First().tipoCambioValor,
+                    fechaVencimiento = r.First().fechaVencimiento,
                     ordenMontoPagar = r.Sum(f => f.ordenMontoPagar),
                     saldoDeudor = r.Sum(f => f.saldoDeudor)
                 }).ToList();
@@ -618,6 +765,9 @@ namespace DataBase.management
                     idNota = r.First().idNota,
                     idOrden = r.First().idOrden,
                     nombreCliente = r.First().nombreCliente,
+                    monedaNota = r.First().monedaNota,
+                    tipoCambioValor = r.First().tipoCambioValor,
+                    fechaVencimiento = r.First().fechaVencimiento,
                     ordenMontoPagar = r.Sum(f => f.ordenMontoPagar),
                     saldoDeudor = r.Sum(f => f.saldoDeudor)
                 }).ToList();
@@ -693,8 +843,9 @@ ROUND(ND.totalArgentina,2) as totalArgentina,
 ROUND((ND.montoNeto-ND.totalArgentina),2) as PagadoMetro,
 ROUND(ND.totalCounter,2) as totalCounter,
 ROUND(ND.totalMetropolitan,2) as totalMetropolitana,
-ROUND(ND.totalAgencia,2) as totalAgencia
-                                    from paquetesNotaDebito as ND, 
+ROUND(ND.totalAgencia,2) as totalAgencia,
+ND.tipoCambioValor
+                                    from paquetesNotaDebito as ND,
 									paquetesOrdenPago as OP, 
 									operadorPaquetes as PR, 
 									clientePaquetes as CL											
@@ -732,6 +883,7 @@ ROUND(ND.totalAgencia,2) as totalAgencia
                             listaOrdenPagos.totalCounter = reader.GetDouble(8);
                             listaOrdenPagos.totalMetro = reader.GetDouble(9);
                             listaOrdenPagos.totalAgencia = reader.GetDouble(10);
+                            listaOrdenPagos.tipoCambioValor = GetNullableDoubleByName(reader, "tipoCambioValor");
                             listOrden.Add(listaOrdenPagos);
                         }
                     }
@@ -759,8 +911,8 @@ ROUND(ND.totalAgencia,2) as totalAgencia
 
             query = string.Format(@"
                                     select
-                                    codigoUnicoNota, PR.nombre, codCounter,pasajero,servicios,montoNeto,totalArgentina,totalCounter,totalAgencia, fechaGestion
-  FROM paquetesNotaDebito as ND, operadorPaquetes as PR where 
+                                    codigoUnicoNota, PR.nombre, codCounter,pasajero,servicios,montoNeto,totalArgentina,totalCounter,totalAgencia, fechaGestion, ND.tipoCambioValor
+  FROM paquetesNotaDebito as ND, operadorPaquetes as PR where
   ND.codOperador = PR.id
   and Nd.idSucursal = '{0}' 
   and ND.concepto like '%ppf%' 
@@ -786,6 +938,7 @@ ROUND(ND.totalAgencia,2) as totalAgencia
                             listaOrdenPagos.totalCounter = reader.GetDouble(7);
                             listaOrdenPagos.totalAgencia = reader.GetDouble(8);
                             listaOrdenPagos.fechaPago = reader.GetDateTime(9);
+                            listaOrdenPagos.tipoCambioValor = GetNullableDoubleByName(reader, "tipoCambioValor");
                             listOrden.Add(listaOrdenPagos);
                         }
                     }
@@ -812,9 +965,9 @@ ROUND(ND.totalAgencia,2) as totalAgencia
             string query = "";
 
             query = string.Format(@"
-                                    select ND.codigoUnicoNota,ND.fechaVencimiento, ND.codOperador,PR.nombre, ND.codCounter, ND.pasajero,  ND.servicios, 
+                                    select ND.codigoUnicoNota,ND.fechaVencimiento, ND.codOperador,PR.nombre, ND.codCounter, ND.pasajero,  ND.servicios,
 ND.montoNeto,ND.totalArgentina,ND.totalCounter,ND.totalAgencia, ND.totalMetropolitan,
-CL.nombre
+CL.nombre, ND.tipoCambioValor
 from paquetesNotaDebito as ND, operador as PR, clients as CL
 									where 									
 									PR.id=ND.codOperador
@@ -847,6 +1000,7 @@ from paquetesNotaDebito as ND, operador as PR, clients as CL
                             listaOrdenPagos.totalAgencia = reader.GetDouble(10);
                             listaOrdenPagos.totalMetro = reader.GetDouble(11);
                             listaOrdenPagos.nombreAgencia = reader.GetString(12);
+                            listaOrdenPagos.tipoCambioValor = GetNullableDoubleByName(reader, "tipoCambioValor");
                             listOrden.Add(listaOrdenPagos);
                         }
                     }
@@ -874,8 +1028,8 @@ from paquetesNotaDebito as ND, operador as PR, clients as CL
             string query = "";
 
             query = string.Format(@"
-                                    select ND.codigoUnicoNota, OP.numeroPago, ND.codOperador,PR.nombre, ND.codCounter, ND.pasajero,  ND.servicios, ND.montoNeto,ND.totalArgentina,ND.totalCounter,ND.totalAgencia,OP.fechaPago,OP.formaPago, CL.nombre
-                                    from paquetesNotaDebito as ND, paquetesOrdenPago as OP 
+                                    select ND.codigoUnicoNota, OP.numeroPago, ND.codOperador,PR.nombre, ND.codCounter, ND.pasajero,  ND.servicios, ND.montoNeto,ND.totalArgentina,ND.totalCounter,ND.totalAgencia,OP.fechaPago,OP.formaPago, CL.nombre, ND.tipoCambioValor
+                                    from paquetesNotaDebito as ND, paquetesOrdenPago as OP
 									, operadorPaquetes as PR, clientePaquetes as CL
 									where 
 									ND.codigoUnicoNota = OP.idNotaDebito
@@ -909,6 +1063,7 @@ from paquetesNotaDebito as ND, operador as PR, clients as CL
                             listaOrdenPagos.fechaPago = reader.GetDateTime(11);
                             listaOrdenPagos.formaPago = reader.GetInt32(12);
                             listaOrdenPagos.nombreAgencia = reader.GetString(13);
+                            listaOrdenPagos.tipoCambioValor = GetNullableDoubleByName(reader, "tipoCambioValor");
                             listOrden.Add(listaOrdenPagos);
                         }
                     }
@@ -935,8 +1090,8 @@ from paquetesNotaDebito as ND, operador as PR, clients as CL
             string query = "";
 
             query = string.Format(@"
-                                    select ND.codigoUnicoNota, OP.numeroPago, ND.codOperador,PR.nombre, ND.codCounter, ND.pasajero,  ND.servicios, ND.montoNeto,ND.totalArgentina,ND.totalCounter,ND.totalAgencia,OP.fechaPago,OP.formaPago, CL.nombre
-                                    from paquetesNotaDebito as ND, paquetesOrdenPago as OP 
+                                    select ND.codigoUnicoNota, OP.numeroPago, ND.codOperador,PR.nombre, ND.codCounter, ND.pasajero,  ND.servicios, ND.montoNeto,ND.totalArgentina,ND.totalCounter,ND.totalAgencia,OP.fechaPago,OP.formaPago, CL.nombre, ND.tipoCambioValor
+                                    from paquetesNotaDebito as ND, paquetesOrdenPago as OP
 									, operadorPaquetes as PR, clientePaquetes as CL
 									where 
 									ND.codigoUnicoNota = OP.idNotaDebito
@@ -972,6 +1127,7 @@ from paquetesNotaDebito as ND, operador as PR, clients as CL
                             listaOrdenPagos.fechaPago = reader.GetDateTime(11);
                             listaOrdenPagos.formaPago = reader.GetInt32(12);
                             listaOrdenPagos.nombreAgencia = reader.GetString(13);
+                            listaOrdenPagos.tipoCambioValor = GetNullableDoubleByName(reader, "tipoCambioValor");
                             listOrden.Add(listaOrdenPagos);
                         }
                     }

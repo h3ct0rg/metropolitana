@@ -5,6 +5,8 @@ import { ClientespaquetesComponent } from './clientespaquetes/clientespaquetes.c
 import { ClienteslistpaquetesComponent } from './clienteslistpaquetes/clienteslistpaquetes.component';
 import { NzSpinModule, NzTableModule, NzGridModule, NzFormModule, NzButtonModule, NzSelectModule, NzAutocompleteModule, NzTransferModule, NzDatePickerModule, NzCheckboxModule, NzModalModule, NzRadioModule } from 'ng-zorro-antd';
 import { NzInputModule } from 'ng-zorro-antd/input';
+import { NzTagModule } from 'ng-zorro-antd/tag';
+import { NzIconModule } from 'ng-zorro-antd/icon';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { ProveedoreslistpaquetesComponent } from './proveedoreslistpaquetes/proveedoreslistpaquetes.component';
 import { ProveedorespaquetesComponent } from './proveedorespaquetes/proveedorespaquetes.component';
@@ -29,18 +31,20 @@ import { PaquetesordendepagoprofileComponent } from './paquetesordendepagoprofil
 import { PaquetesReporteVentasComponent } from './reportes/paquetes-reporte-ventas/paquetes-reporte-ventas.component';
 import { PaquetesReporteProfitCounterComponent } from './reportes/paquetes-reporte-profit-counter/paquetes-reporte-profit-counter.component';
 import { PaquetesReporteVentasFiltradasComponent } from './reportes/paquetes-reporte-ventas-filtradas/paquetes-reporte-ventas-filtradas.component';
+import { PaquetesReporteFechaSalidaComponent } from './reportes/paquetes-reporte-fecha-salida/paquetes-reporte-fecha-salida.component';
 
 
 
 @NgModule({
   declarations: [ClientespaquetesComponent, ClienteslistpaquetesComponent, ProveedoreslistpaquetesComponent,
     ProveedorespaquetesComponent, CounterpaquetesComponent, CounterlistpaquetesComponent, PaquetesnotadebitoComponent,
-    PaquetesnotadebitolistComponent, PaquetesnotadebitoprofileComponent, notaDebitoFilter, paqueteOrdenPagoFilter, PaquetesordendepagolistComponent, PaquetesordendepagoeditComponent, PaquetesordendepagocreateComponent, PaquetesordendepagonotaComponent, PaquetesordendepareporteComponent, PaquetesordendepagoprofileComponent, PaquetesReporteVentasComponent, PaquetesReporteProfitCounterComponent, PaquetesReporteVentasFiltradasComponent],
+    PaquetesnotadebitolistComponent, PaquetesnotadebitoprofileComponent, notaDebitoFilter, paqueteOrdenPagoFilter, PaquetesordendepagolistComponent, PaquetesordendepagoeditComponent, PaquetesordendepagocreateComponent, PaquetesordendepagonotaComponent, PaquetesordendepareporteComponent, PaquetesordendepagoprofileComponent, PaquetesReporteVentasComponent, PaquetesReporteProfitCounterComponent, PaquetesReporteVentasFiltradasComponent, PaquetesReporteFechaSalidaComponent],
   imports: [
     CommonModule, PaquetesRoutingModule,
     NzSpinModule, NzTableModule, NzGridModule, NzFormModule, NzButtonModule
     , FormsModule, ReactiveFormsModule, NzSelectModule,
-    NzAutocompleteModule, NzTransferModule, NzDatePickerModule, NzCheckboxModule, NzModalModule, NzRadioModule, NzInputModule
+    NzAutocompleteModule, NzTransferModule, NzDatePickerModule, NzCheckboxModule, NzModalModule, NzRadioModule, NzInputModule,
+    NzTagModule, NzIconModule
   ],
   providers: [
     PaquetesNotaDebitoService, PaqueteOrdenPagoService, PaqueteNotaDebitoCalculateService,

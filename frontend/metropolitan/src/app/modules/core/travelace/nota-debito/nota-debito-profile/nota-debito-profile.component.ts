@@ -7,6 +7,7 @@ import { NotaDebito } from '../../../../../shared/model/nota-debito';
 import { ClientService } from '../../../services/clientes.service';
 import { CounterService } from '../../../services/counter.services';
 import { OperadorService } from '../../../services/operador.services';
+import { OrdenPagoService } from '../../../services/orden-pago.services';
 import * as jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import { FormGroup, FormControl, Validators } from '@angular/forms';
@@ -27,6 +28,7 @@ export class NotaDebitoProfileComponent implements OnInit {
   notaDebito: NotaDebito;
   fechaRegistro: string;
   fechaVencimimento: string;
+  fechaPago: string = 'Pendiente de Pago';
   public isAdmin: boolean = false;
   cliente: string;
   operador: string;
@@ -37,14 +39,13 @@ export class NotaDebitoProfileComponent implements OnInit {
   concepto: string;
   liquidacion: string;
   montoNeto: number;
-  public resultSum: string;
-  public alPax: string;
-  public comicionAgencia: string;
+  public resultSum: number;
+  public alPax: number;
+  public comicionAgencia: number;
   comicionCounter: number;
   comisionMetropolitana: number;
   comisionArgentina: number;
   netoLiquidar: number;
-  monedaCambio: number = 6.96;
   numeroNotaDebito: number = 0;
   isVisible: boolean = false;
   isVisibleBorrar: boolean = false;
@@ -66,7 +67,8 @@ export class NotaDebitoProfileComponent implements OnInit {
     private operadorService: OperadorService,
     private usuarioService: UsuarioService,
     private storageService: StorageService,
-    private logService: LogsService
+    private logService: LogsService,
+    private ordenPagoService: OrdenPagoService
   ) {
     this.setUserName();
     this.notaDebito = {
@@ -99,6 +101,14 @@ export class NotaDebitoProfileComponent implements OnInit {
     this.form = new FormGroup({
       fechaRegistro: new FormControl(null, [Validators.required])
     })
+  }
+
+  get monedaSimbolo(): string {
+    return this.notaDebito.monedaNota === 2 ? 'Bs.' : '$us';
+  }
+
+  get factorConversion(): number {
+    return this.notaDebito.monedaNota === 2 && this.notaDebito.tipoCambioValor ? this.notaDebito.tipoCambioValor : 1;
   }
 
   stateTranslate(estado) {
@@ -154,15 +164,20 @@ export class NotaDebitoProfileComponent implements OnInit {
           this.concepto = this.notaDebito.concepto;
 
           this.montoNeto = this.notaDebito.montoNeto;
-          this.alPax = this.notaDebito.total.toFixed(2);
-          this.comicionAgencia = this.notaDebito.totalAgencia.toFixed(2);
-          this.resultSum = (this.montoNeto - parseFloat(this.comicionAgencia)).toFixed(2);
+          this.alPax = this.notaDebito.total;
+          this.comicionAgencia = this.notaDebito.totalAgencia;
+          this.resultSum = this.montoNeto - this.comicionAgencia;
           this.comicionCounter = this.notaDebito.totalCounter;
           this.comisionMetropolitana = this.notaDebito.totalMetropolitana;
           this.comisionArgentina = this.notaDebito.totalArgentina;
 
           this.netoLiquidar = this.notaDebito.montoNeto;
           this.numeroNotaDebito = this.notaDebito.codigoUnico;
+
+          this.ordenPagoService.getOrdenPagoByIDNotaIDSucursal(this.notaDebito.codigoUnico, this.notaDebito.idSucursal).subscribe(orden => {
+            this.fechaPago = orden && orden.id && orden.pagado ? this.getDateNow(orden.fechaPago) : 'Pendiente de Pago';
+          });
+
           const createBy = this.notaDebito.createBy;
           this.usuarioService.getUser(createBy.toString()).subscribe(createdClient => {
             this.nombreCreador = createdClient.nombre;
